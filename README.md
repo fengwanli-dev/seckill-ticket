@@ -15,13 +15,16 @@
 
 ## 当前进度
 
-- [x] 工程骨架：Spring Boot 3.5.16 + MyBatis-Plus，数据源接入 `seckill_demo`
+- [x] 工程骨架：Spring Boot 3.5.16 + MyBatis-Plus 3.5.7，数据源接入 `seckill_demo`
 - [x] 健康检查：`GET /hello`、`GET /db/ping`
-- [ ] 分层骨架（Controller / Service / Mapper）+ 统一返回体 + 全局异常
-- [ ] 票务查询接口（分页 / 详情 / 上下架）
-- [ ] 下单接口（库存校验 + 事务）
+- [x] 分层骨架（Controller / Service / Mapper）+ 统一返回体 + 全局异常
+- [x] 8 个接口：票务分页/详情/新增/上下架、下单/订单详情/用户订单/取消回补
+- [x] 参数校验 `@Valid` + 业务错误码表（见 `docs/api-stage1.md`）
+- [x] Postman 集合：`docs/postman/seckill-ticket.postman_collection.json`
 - [ ] 压测复现超卖 → 修复 → 对比数据
-- [ ] Docker Compose 部署 + README 完整版 + 3 分钟录屏
+- [ ] Docker Compose 部署 + 3 分钟录屏
+
+接口清单与错误码：[docs/api-stage1.md](docs/api-stage1.md)
 
 ## 本地运行
 
@@ -52,10 +55,31 @@ curl http://127.0.0.1:8080/db/ping
 ```
 src/main/java/com/fengwanli/seckillticket/
 ├── SeckillTicketApplication.java   启动类
-└── controller/                     接口层
+├── common/                         Result / BizException / GlobalExceptionHandler
+├── config/                         MyBatis-Plus 分页插件 + MapperScan
+├── controller/                     TicketController / OrderController / HelloController
+├── dto/                            TicketCreateDTO / OrderCreateDTO（带校验注解）
+├── entity/                         Ticket / Order
+├── mapper/                         TicketMapper / OrderMapper（含原子扣减 SQL）
+└── service/                        TicketService / OrderService + impl
 src/main/resources/
 └── application.yml                 配置（数据源走环境变量）
+docs/
+├── api-stage1.md                   8 个接口清单 + 错误码
+└── postman/                        Postman 集合
 ```
+
+## 关键设计
+
+**防超卖**：扣库存不是「先查再改」，而是一条带条件的 UPDATE：
+
+```sql
+UPDATE ticket SET stock = stock - #{qty} WHERE id = #{ticketId} AND stock >= #{qty}
+```
+
+影响行数为 1 才算扣成功，为 0 直接返回「库存不足」。判断与扣减交给数据库原子完成，并发下不会超卖。
+
+**事务**：下单 = 扣库存 + 落单，同一事务；取消 = 改状态 + 回补库存，同一事务。任一失败整体回滚。
 
 ## 说明
 

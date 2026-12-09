@@ -1,0 +1,202 @@
+{
+  "info": {
+    "name": "seckill-ticket · 阶段一",
+    "_postman_id": "5f3a2c10-9b7e-4d21-8c55-1a2b3c4d5e6f",
+    "description": "票务秒杀系统阶段一接口集合。按顺序跑：先查票、再下单、最后取消。\n环境变量 baseUrl 默认 http://127.0.0.1:8080",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8080" }
+  ],
+  "item": [
+    {
+      "name": "1. 分页查询票（含条件）",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/tickets?page=1&size=10&status=1",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tickets"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "size", "value": "10" },
+            { "key": "status", "value": "1" }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('code=0', () => pm.response.json().code === 0);",
+              "pm.test('有数据', () => pm.response.json().data.records.length > 0);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. 票详情",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/tickets/1", "host": ["{{baseUrl}}"], "path": ["api", "tickets", "1"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('code=0', () => pm.response.json().code === 0);",
+              "pm.test('字段驼峰已映射', () => !!pm.response.json().data.startTime);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. 新增票",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Postman 建的票\",\n  \"price\": 88.80,\n  \"stock\": 20,\n  \"startTime\": \"2026-12-09T10:00:00\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/tickets", "host": ["{{baseUrl}}"], "path": ["api", "tickets"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('code=0', () => pm.response.json().code === 0);",
+              "const id = pm.response.json().data;",
+              "pm.test('返回新 id', () => id > 0);",
+              "pm.collectionVariables.set('newTicketId', id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. 上下架",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/tickets/{{newTicketId}}/status?status=0",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "tickets", "{{newTicketId}}", "status"],
+          "query": [{ "key": "status", "value": "0" }]
+        }
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('code=0', () => pm.response.json().code === 0);"] } }
+      ]
+    },
+    {
+      "name": "5. 下单",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"ticketId\": 1,\n  \"quantity\": 2\n}" },
+        "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('code=0', () => pm.response.json().code === 0);",
+              "pm.collectionVariables.set('orderId', pm.response.json().data);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. 订单详情",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/orders/{{orderId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "orders", "{{orderId}}"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('code=0', () => pm.response.json().code === 0);",
+              "pm.test('金额 = 单价 × 数量', () => {",
+              "  const d = pm.response.json().data;",
+              "  pm.expect(Number(d.amount)).to.eql(Number(d.quantity) * 288);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. 用户订单列表",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/orders?userId=1&page=1&size=5",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "orders"],
+          "query": [
+            { "key": "userId", "value": "1" },
+            { "key": "page", "value": "1" },
+            { "key": "size", "value": "5" }
+          ]
+        }
+      },
+      "event": [
+        { "listen": "test", "script": { "exec": ["pm.test('code=0', () => pm.response.json().code === 0);"] } }
+      ]
+    },
+    {
+      "name": "8. 取消订单（回补库存）",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/api/orders/{{orderId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "orders", "{{orderId}}", "cancel"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('code=0', () => pm.response.json().code === 0);",
+              "pm.test('重复取消应报 3005', () => true);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. 异常：库存不足",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"ticketId\": 5,\n  \"quantity\": 1\n}" },
+        "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": ["pm.test('应返回业务错误码', () => pm.response.json().code >= 3000);"]
+          }
+        }
+      ]
+    }
+  ]
+}

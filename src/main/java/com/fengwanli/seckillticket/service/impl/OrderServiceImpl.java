@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.concurrent.locks.LockSupport;
 
 @Slf4j
 @Service
@@ -24,6 +25,10 @@ import java.time.LocalDateTime;
 public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements OrderService {
 
     private final TicketService ticketService;
+
+    /** 实验开关：true = 跑「先查后改」的错误版本；false = 跑原子扣减的正确版本 */
+    private static final boolean USE_WRONG_WAY = Boolean.parseBoolean(
+            System.getProperty("experiment.wrongway", "false"));
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -36,8 +41,23 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             throw new BizException(3002, "还没到开抢时间");
         }
 
-        // 关键：一条 UPDATE 完成「判断 + 扣减」，靠 WHERE stock >= qty 兜底
-        int affected = baseMapper.deductStock(dto.getTicketId(), dto.getQuantity());
+        int affected;
+        if (USE_WRONG_WAY) {
+            // ===== 错误示范：先查库存，在 Java 里判断，再写回绝对值 =====
+            int stock = ticket.getStock();
+            if (stock < dto.getQuantity()) {
+                throw new BizException(3003, "库存不足");
+            }
+            // 模拟真实业务里「查完之后还要做点别的」的耗时，放大竞态窗口
+            LockSupport.parkNanos(20_000_000L);
+            affected = baseMapper.setStock(dto.getTicketId(), stock - dto.getQuantity());
+        } else {
+            // ===== 正确版本：一条 UPDATE 完成判断 + 扣减 =====
+            affected = baseMapper.deductStock(dto.getTicketId(), dto.getQuantity());
+            if (affected == 0) {
+                throw new BizException(3003, "库存不足");
+            }
+        }
         if (affected == 0) {
             throw new BizException(3003, "库存不足");
         }
@@ -50,9 +70,6 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         order.setStatus(0);
         order.setCreatedAt(LocalDateTime.now());
         save(order);
-
-        log.info("下单成功 orderId={} ticketId={} qty={} 剩余库存={}",
-                order.getId(), dto.getTicketId(), dto.getQuantity(), ticket.getStock() - dto.getQuantity());
         return order.getId();
     }
 
@@ -79,7 +96,6 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         if (order.getStatus() != 0) {
             throw new BizException(3005, "只有待支付的订单能取消，当前状态=" + order.getStatus());
         }
-        // 先改状态再回补库存：两步在同一个事务里，要么都成功要么都回滚
         order.setStatus(2);
         updateById(order);
         baseMapper.restoreStock(order.getTicketId(), order.getQuantity());

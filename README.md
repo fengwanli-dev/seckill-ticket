@@ -21,10 +21,22 @@
 - [x] 8 个接口：票务分页/详情/新增/上下架、下单/订单详情/用户订单/取消回补
 - [x] 参数校验 `@Valid` + 业务错误码表（见 `docs/api-stage1.md`）
 - [x] Postman 集合：`docs/postman/seckill-ticket.postman_collection.json`
-- [ ] 压测复现超卖 → 修复 → 对比数据
+- [x] 压测复现超卖 → 修复 → 对比数据（[docs/experiments/oversell.md](docs/experiments/oversell.md)）
 - [ ] Docker Compose 部署 + 3 分钟录屏
 
 接口清单与错误码：[docs/api-stage1.md](docs/api-stage1.md)
+
+## 超卖实验（核心数据）
+
+库存 100、200 并发、并发度 50：
+
+| 版本 | 成功下单 | 实际卖出 | 结束后库存 |
+| --- | --- | --- | --- |
+| 先查后改 | 200 | 200 张 | 78（丢了 22 次扣减） |
+| 原子扣减 | 100 | 100 张 | 0 |
+
+细节、复现步骤、以及「为什么不能用这次 QPS 差做宣传」都写在
+[docs/experiments/oversell.md](docs/experiments/oversell.md)。
 
 ## 本地运行
 

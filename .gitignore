@@ -40,3 +40,7 @@ build/
 
 ### 本地配置（含密码，绝不提交） ###
 src/main/resources/application-local.yml
+
+### IDEA HTTP Client 本地环境（可能含密钥） ###
+http-client.env.json
+http-client.private.env.json

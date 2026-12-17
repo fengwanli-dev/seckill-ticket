@@ -1,0 +1,65 @@
+### 阶段一验收：10 个接口一次跑完
+### 用法：右上角 "Run All Requests in File"（或每个请求左边的绿色三角逐个点）
+### 结果看底部 Run 窗口：HTTP 200 = 通；JSON 里 code=0 = 业务成功
+
+@baseUrl = http://127.0.0.1:8080
+@ticketId = 1
+
+### 1. 分页查询在售票（status=1）—— 应返回 code=0 且 records 非空
+GET {{baseUrl}}/api/tickets?page=1&size=10&status=1
+
+### 2. 票详情 —— 应有 startTime 字段（驼峰映射生效）
+GET {{baseUrl}}/api/tickets/{{ticketId}}
+
+### 3. 新增票 —— 返回新 id，并自动存进变量 newTicketId
+POST {{baseUrl}}/api/tickets
+Content-Type: application/json
+
+{
+  "title": "IDEA 建的票",
+  "price": 88.80,
+  "stock": 20,
+  "startTime": "2026-12-09T10:00:00"
+}
+
+> {% client.global.set("newTicketId", response.body.data); %}
+
+### 4. 上下架（把刚建的那张下架）—— code=0
+PUT {{baseUrl}}/api/tickets/{{newTicketId}}/status?status=0
+
+### 5. 下单（票 1，买 2 张）—— 返回订单 id，并自动存进变量 orderId
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "ticketId": 1,
+  "quantity": 2
+}
+
+> {% client.global.set("orderId", response.body.data); %}
+
+### 6. 订单详情 —— amount 应为 288 × 2 = 576.00
+GET {{baseUrl}}/api/orders/{{orderId}}
+
+### 7. 用户 1 的订单列表 —— code=0
+GET {{baseUrl}}/api/orders?userId=1&page=1&size=5
+
+### 8. 取消订单 —— code=0，票 1 库存应回到下单前
+PUT {{baseUrl}}/api/orders/{{orderId}}/cancel
+
+### 9. 异常：库存不足（票 5 已下架、库存 0）—— code 应 ≥ 3000
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "ticketId": 5,
+  "quantity": 1
+}
+
+### 10. 统计：票档总数 —— code=0
+GET {{baseUrl}}/api/stats/ticket-count
+
+### 11. 统计：在售票数 —— code=0
+GET {{baseUrl}}/api/stats/on-sale

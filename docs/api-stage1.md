@@ -1,4 +1,4 @@
-# 阶段一接口清单（8 个）
+# 阶段一接口清单（10 个）
 
 约定：所有接口统一返回 `{code, message, data}`，`code == 0` 表示成功，非 0 见下表。
 
@@ -21,6 +21,13 @@ Base URL：`http://127.0.0.1:8080`
 | 6 | GET | `/api/orders/{id}` | 订单详情 | `data.amount` |
 | 7 | GET | `/api/orders?userId=1&page=1&size=5` | 某用户订单分页 | `data.records[]` |
 | 8 | PUT | `/api/orders/{id}/cancel` | 取消待支付订单并回补库存 | `data` = null |
+
+## 统计
+
+| # | 方法 | 路径 | 说明 | 成功示例 |
+| --- | --- | --- | --- | --- |
+| 9 | GET | `/api/stats/ticket-count` | 票档总数（`IService.count()`，不写 SQL） | `data` = 9 |
+| 10 | GET | `/api/stats/on-sale` | 在售票数（复用 `pageQuery` 取 `total`） | `data` = 5 |
 
 ## 业务错误码
 
@@ -51,6 +58,7 @@ int deductStock(@Param("ticketId") Long ticketId, @Param("qty") int qty);
 
 ## 自测方式
 
-1. 启动：`./mvnw spring-boot:run`
-2. 导入 `docs/postman/seckill-ticket.postman_collection.json`
-3. 按 1 → 9 顺序 Run，全部绿。
+**方式一（推荐，无需装 Postman）**：用 IDEA 打开 `docs/http/stage1.http`，点右上角
+`Run All Requests in File`，11 个请求（10 个接口 + 1 个异常用例）应全部 HTTP 200。
+
+**方式二**：`docs/postman/seckill-ticket.postman_collection.json` 导入 Postman，按 1 → 9 顺序 Run，全部绿。

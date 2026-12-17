@@ -18,8 +18,9 @@
 - [x] 工程骨架：Spring Boot 3.5.16 + MyBatis-Plus 3.5.7，数据源接入 `seckill_demo`
 - [x] 健康检查：`GET /hello`、`GET /db/ping`
 - [x] 分层骨架（Controller / Service / Mapper）+ 统一返回体 + 全局异常
-- [x] 8 个接口：票务分页/详情/新增/上下架、下单/订单详情/用户订单/取消回补
+- [x] 10 个接口：票务分页/详情/新增/上下架、下单/订单详情/用户订单/取消回补、票档总数/在售票数
 - [x] 参数校验 `@Valid` + 业务错误码表（见 `docs/api-stage1.md`）
+- [x] 一键验收脚本：`docs/http/stage1.http`（IDEA HTTP Client，Run All 即可）
 - [x] Postman 集合：`docs/postman/seckill-ticket.postman_collection.json`
 - [x] 压测复现超卖 → 修复 → 对比数据（[docs/experiments/oversell.md](docs/experiments/oversell.md)）
 - [ ] Docker Compose 部署 + 3 分钟录屏
@@ -77,7 +78,8 @@ src/main/java/com/fengwanli/seckillticket/
 src/main/resources/
 └── application.yml                 配置（数据源走环境变量）
 docs/
-├── api-stage1.md                   8 个接口清单 + 错误码
+├── api-stage1.md                   10 个接口清单 + 错误码
+├── http/stage1.http                一键验收脚本（IDEA HTTP Client）
 └── postman/                        Postman 集合
 ```
 

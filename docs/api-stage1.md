@@ -1,4 +1,4 @@
-# 阶段一接口清单（10 个）
+# 阶段一接口清单（11 个）
 
 约定：所有接口统一返回 `{code, message, data}`，`code == 0` 表示成功，非 0 见下表。
 
@@ -28,6 +28,7 @@ Base URL：`http://127.0.0.1:8080`
 | --- | --- | --- | --- | --- |
 | 9 | GET | `/api/stats/ticket-count` | 票档总数（`IService.count()`，不写 SQL） | `data` = 9 |
 | 10 | GET | `/api/stats/on-sale` | 在售票数（复用 `pageQuery` 取 `total`） | `data` = 5 |
+| 11 | GET | `/api/stats/redis-stock/{ticketId}` | Redis 里的库存快照（-1 = 还没预热） | `data` = 98 |
 
 ## 业务错误码
 

@@ -63,3 +63,6 @@ GET {{baseUrl}}/api/stats/ticket-count
 
 ### 11. 统计：在售票数 —— code=0
 GET {{baseUrl}}/api/stats/on-sale
+
+### 12. Redis 库存快照（票 1）—— 应等于上面查到的 ticket.stock；-1 表示未预热
+GET {{baseUrl}}/api/stats/redis-stock/1

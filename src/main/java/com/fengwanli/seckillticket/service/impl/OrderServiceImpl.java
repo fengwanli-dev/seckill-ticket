@@ -9,6 +9,7 @@ import com.fengwanli.seckillticket.entity.Order;
 import com.fengwanli.seckillticket.entity.Ticket;
 import com.fengwanli.seckillticket.mapper.OrderMapper;
 import com.fengwanli.seckillticket.service.OrderService;
+import com.fengwanli.seckillticket.service.RedisStockService;
 import com.fengwanli.seckillticket.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,7 @@ import java.util.concurrent.locks.LockSupport;
 public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements OrderService {
 
     private final TicketService ticketService;
+    private final RedisStockService redisStockService;
 
     /** 实验开关：true = 跑「先查后改」的错误版本；false = 跑原子扣减的正确版本 */
     private static final boolean USE_WRONG_WAY = Boolean.parseBoolean(
@@ -42,6 +44,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         }
 
         int affected;
+        boolean redisDeducted = false;
         if (USE_WRONG_WAY) {
             // ===== 错误示范：先查库存，在 Java 里判断，再写回绝对值 =====
             int stock = ticket.getStock();
@@ -52,9 +55,22 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             LockSupport.parkNanos(20_000_000L);
             affected = baseMapper.setStock(dto.getTicketId(), stock - dto.getQuantity());
         } else {
-            // ===== 正确版本：一条 UPDATE 完成判断 + 扣减 =====
+            // ===== 正确版本第一步：Redis 预扣减（Lua 原子）=====
+            if (redisStockService.isEnabled()) {
+                RedisStockService.DeductResult r =
+                        redisStockService.tryDeduct(dto.getTicketId(), dto.getQuantity());
+                if (r == RedisStockService.DeductResult.SOLD_OUT) {
+                    throw new BizException(3003, "库存不足");
+                }
+                redisDeducted = (r == RedisStockService.DeductResult.OK);
+            }
+            // ===== 正确版本第二步：一条 UPDATE 兜底（数据库永远说最后一句话）=====
             affected = baseMapper.deductStock(dto.getTicketId(), dto.getQuantity());
             if (affected == 0) {
+                // 数据库说没库存了：Redis 刚才扣的必须加回去，不然会凭空少库存
+                if (redisDeducted) {
+                    redisStockService.restore(dto.getTicketId(), dto.getQuantity());
+                }
                 throw new BizException(3003, "库存不足");
             }
         }
@@ -69,7 +85,19 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         order.setAmount(ticket.getPrice().multiply(BigDecimal.valueOf(dto.getQuantity())));
         order.setStatus(0);
         order.setCreatedAt(LocalDateTime.now());
-        save(order);
+        try {
+            save(order);
+        } catch (RuntimeException e) {
+            // 订单没落库 → 事务回滚，Redis 也要退回去
+            if (redisDeducted) {
+                redisStockService.restore(dto.getTicketId(), dto.getQuantity());
+            }
+            throw e;
+        }
+        if (redisStockService.isEnabled() && !redisDeducted) {
+            // 这次是「key 没预热 / Redis 挂了」走数据库兜底的，顺手把 Redis 对齐
+            redisStockService.sync(dto.getTicketId());
+        }
         return order.getId();
     }
 
@@ -99,6 +127,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         order.setStatus(2);
         updateById(order);
         baseMapper.restoreStock(order.getTicketId(), order.getQuantity());
+        redisStockService.restore(order.getTicketId(), order.getQuantity());
         log.info("取消订单 orderId={} 回补库存 {}", id, order.getQuantity());
     }
 }

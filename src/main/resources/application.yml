@@ -18,6 +18,16 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+
+app:
+  redis-stock:
+    # 总开关：false = 完全退回「数据库原子扣减」那条老链路
+    enabled: ${REDIS_STOCK_ENABLED:true}
 
 mybatis-plus:
   configuration:

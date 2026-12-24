@@ -11,6 +11,7 @@
 | 框架 | Spring Boot 3.5.16 |
 | 持久层 | MyBatis-Plus 3.5.19 |
 | 数据库 | MySQL 8.0 |
+| 缓存 | Redis 5.0（Lua 脚本预扣减库存，挂掉自动降级到数据库） |
 | 构建 | Maven（阿里云镜像） |
 
 ## 当前进度
@@ -23,6 +24,9 @@
 - [x] 一键验收脚本：`docs/http/stage1.http`（IDEA HTTP Client，Run All 即可）
 - [x] Postman 集合：`docs/postman/seckill-ticket.postman_collection.json`
 - [x] 压测复现超卖 → 修复 → 对比数据（[docs/experiments/oversell.md](docs/experiments/oversell.md)）
+- [x] Redis 预扣减：启动预热 + Lua 原子扣减 + 数据库兜底 + 失败回补（[docs/redis-pre-deduct.md](docs/redis-pre-deduct.md)）
+- [x] 三组压测对比：先查后改 / 纯 DB 原子 / Redis+DB（[docs/experiments/redis-vs-db.md](docs/experiments/redis-vs-db.md)）
+- [x] 降级实测：Redis 停掉后下单自动退回数据库，仍 0 超卖
 - [ ] Docker Compose 部署 + 3 分钟录屏
 
 接口清单与错误码：[docs/api-stage1.md](docs/api-stage1.md)
@@ -41,20 +45,25 @@
 
 ## 本地运行
 
-前置：JDK 17、MySQL 8 已启动，库 `seckill_demo` 已导入 `schema.sql`。
+前置：JDK 17、MySQL 8 已启动，库 `seckill_demo` 已导入 `schema.sql`；
+Redis 建议起一下（没起也能跑，会自动降级到纯数据库链路）。
 
 ```bash
+# 0. 起 Redis（Windows 便携版；没起也能跑，下单会自动降级走数据库）
+C:\Users\fwlzs\tools\redis\redis-server.exe C:\Users\fwlzs\tools\redis\redis.windows.conf
+
 # 1. 配置数据库（默认值仅用于本机开发，可用环境变量覆盖）
 export DB_URL="jdbc:mysql://127.0.0.1:3306/seckill_demo?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8"
 export DB_USERNAME=root
 export DB_PASSWORD=你的密码
 
-# 2. 启动
+# 2. 启动（Redis 预扣减默认开启；加 --app.redis-stock.enabled=false 可关掉）
 ./mvnw spring-boot:run
 
 # 3. 验证
 curl http://127.0.0.1:8080/hello
 curl http://127.0.0.1:8080/db/ping
+curl http://127.0.0.1:8080/api/stats/redis-stock/1
 ```
 
 `/db/ping` 返回库名与关键表行数，用来确认「应用 → 连接池 → MySQL」这条链路是通的：
@@ -69,17 +78,20 @@ curl http://127.0.0.1:8080/db/ping
 src/main/java/com/fengwanli/seckillticket/
 ├── SeckillTicketApplication.java   启动类
 ├── common/                         Result / BizException / GlobalExceptionHandler
-├── config/                         MyBatis-Plus 分页插件 + MapperScan
-├── controller/                     TicketController / OrderController / HelloController
+├── config/                         MyBatis-Plus 分页插件 + MapperScan + Redis 库存预热 Runner
+├── controller/                     TicketController / OrderController / StatsController / HelloController
 ├── dto/                            TicketCreateDTO / OrderCreateDTO（带校验注解）
 ├── entity/                         Ticket / Order
 ├── mapper/                         TicketMapper / OrderMapper（含原子扣减 SQL）
-└── service/                        TicketService / OrderService + impl
+└── service/                        TicketService / OrderService / RedisStockService + impl
 src/main/resources/
-└── application.yml                 配置（数据源走环境变量）
+├── application.yml                 配置（数据源、Redis 走环境变量）
+└── scripts/stock_deduct.lua        Redis 原子扣减脚本（判断 + DECRBY）
 docs/
-├── api-stage1.md                   10 个接口清单 + 错误码
+├── api-stage1.md                   11 个接口清单 + 错误码
+├── redis-pre-deduct.md             Redis 预扣减设计、降级、面试问答
 ├── http/stage1.http                一键验收脚本（IDEA HTTP Client）
+├── experiments/                    超卖实验 + 三组压测对比 + loadtest.py
 └── postman/                        Postman 集合
 ```
 
@@ -94,6 +106,10 @@ UPDATE ticket SET stock = stock - #{qty} WHERE id = #{ticketId} AND stock >= #{q
 影响行数为 1 才算扣成功，为 0 直接返回「库存不足」。判断与扣减交给数据库原子完成，并发下不会超卖。
 
 **事务**：下单 = 扣库存 + 落单，同一事务；取消 = 改状态 + 回补库存，同一事务。任一失败整体回滚。
+
+**Redis 预扣减**：下单先走 Redis 的 Lua 脚本（`GET` → 比较 → `DECRBY`，原子），成功后再走上面那条
+`UPDATE` 兜底；数据库扣不动就把 Redis 加回去。Redis 没起或出错时自动退回数据库链路。
+细节、降级开关和面试问答见 [docs/redis-pre-deduct.md](docs/redis-pre-deduct.md)。
 
 ## 说明
 

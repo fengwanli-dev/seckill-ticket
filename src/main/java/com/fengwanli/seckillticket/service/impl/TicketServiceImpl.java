@@ -7,6 +7,7 @@ import com.fengwanli.seckillticket.common.BizException;
 import com.fengwanli.seckillticket.dto.TicketCreateDTO;
 import com.fengwanli.seckillticket.entity.Ticket;
 import com.fengwanli.seckillticket.mapper.TicketMapper;
+import com.fengwanli.seckillticket.service.RedisStockService;
 import com.fengwanli.seckillticket.service.TicketService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -15,6 +16,12 @@ import java.time.LocalDateTime;
 
 @Service
 public class TicketServiceImpl extends ServiceImpl<TicketMapper, Ticket> implements TicketService {
+
+    private final RedisStockService redisStockService;
+
+    public TicketServiceImpl(RedisStockService redisStockService) {
+        this.redisStockService = redisStockService;
+    }
 
     @Override
     public Page<Ticket> pageQuery(int page, int size, String keyword, Integer status) {
@@ -44,6 +51,8 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, Ticket> impleme
         t.setStatus(1);
         t.setStartTime(dto.getStartTime() == null ? LocalDateTime.now() : dto.getStartTime());
         save(t);
+        // 新建的票也要有 Redis 库存 key，否则第一次下单会走「未预热」的兜底分支
+        redisStockService.sync(t.getId());
         return t.getId();
     }
 

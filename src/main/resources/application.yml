@@ -28,6 +28,13 @@ app:
   redis-stock:
     # 总开关：false = 完全退回「数据库原子扣减」那条老链路
     enabled: ${REDIS_STOCK_ENABLED:true}
+  order:
+    # 超时未支付多久算超时（分钟）。测试时可临时改成 1
+    timeout-minutes: ${ORDER_TIMEOUT_MINUTES:30}
+    # 关单任务总开关
+    sweep-enabled: ${ORDER_SWEEP_ENABLED:true}
+    # 扫表间隔（毫秒）
+    sweep-interval-ms: ${ORDER_SWEEP_INTERVAL_MS:30000}
 
 mybatis-plus:
   configuration:

@@ -27,6 +27,7 @@
 - [x] Redis 预扣减：启动预热 + Lua 原子扣减 + 数据库兜底 + 失败回补（[docs/redis-pre-deduct.md](docs/redis-pre-deduct.md)）
 - [x] 三组压测对比：先查后改 / 纯 DB 原子 / Redis+DB（[docs/experiments/redis-vs-db.md](docs/experiments/redis-vs-db.md)）
 - [x] 降级实测：Redis 停掉后下单自动退回数据库，仍 0 超卖
+- [x] 超时未支付自动关单：@Scheduled 扫表 + 条件更新幂等 + 回补库存（[docs/order-timeout.md](docs/order-timeout.md)）
 - [ ] Docker Compose 部署 + 3 分钟录屏
 
 接口清单与错误码：[docs/api-stage1.md](docs/api-stage1.md)
@@ -80,6 +81,7 @@ src/main/java/com/fengwanli/seckillticket/
 ├── common/                         Result / BizException / GlobalExceptionHandler
 ├── config/                         MyBatis-Plus 分页插件 + MapperScan + Redis 库存预热 Runner
 ├── controller/                     TicketController / OrderController / StatsController / HelloController
+├── task/                           OrderTimeoutTask 超时关单定时任务
 ├── dto/                            TicketCreateDTO / OrderCreateDTO（带校验注解）
 ├── entity/                         Ticket / Order
 ├── mapper/                         TicketMapper / OrderMapper（含原子扣减 SQL）
@@ -90,6 +92,7 @@ src/main/resources/
 docs/
 ├── api-stage1.md                   11 个接口清单 + 错误码
 ├── redis-pre-deduct.md             Redis 预扣减设计、降级、面试问答
+├── order-timeout.md                超时关单：扫表方案、幂等、三种方案对比
 ├── http/stage1.http                一键验收脚本（IDEA HTTP Client）
 ├── experiments/                    超卖实验 + 三组压测对比 + loadtest.py
 └── postman/                        Postman 集合

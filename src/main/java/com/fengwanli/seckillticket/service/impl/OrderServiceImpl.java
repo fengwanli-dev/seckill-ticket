@@ -13,11 +13,13 @@ import com.fengwanli.seckillticket.service.RedisStockService;
 import com.fengwanli.seckillticket.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.locks.LockSupport;
 
 @Slf4j
@@ -27,6 +29,14 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
 
     private final TicketService ticketService;
     private final RedisStockService redisStockService;
+
+    /** 超时未支付多久算超时（默认 30 分钟；测试时可改成 1） */
+    @Value("${app.order.timeout-minutes:30}")
+    private int timeoutMinutes;
+
+    /** 关单任务总开关 */
+    @Value("${app.order.sweep-enabled:true}")
+    private boolean sweepEnabled;
 
     /** 实验开关：true = 跑「先查后改」的错误版本；false = 跑原子扣减的正确版本 */
     private static final boolean USE_WRONG_WAY = Boolean.parseBoolean(
@@ -129,5 +139,33 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         baseMapper.restoreStock(order.getTicketId(), order.getQuantity());
         redisStockService.restore(order.getTicketId(), order.getQuantity());
         log.info("取消订单 orderId={} 回补库存 {}", id, order.getQuantity());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int closeExpiredOrders() {
+        if (!sweepEnabled) {
+            return 0;
+        }
+        LocalDateTime deadline = LocalDateTime.now().minusMinutes(timeoutMinutes);
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Order::getStatus, 0)
+               .le(Order::getCreatedAt, deadline)
+               .last("LIMIT 200");
+        List<Order> expired = list(wrapper);
+        int closed = 0;
+        for (Order o : expired) {
+            // 条件更新：只有还是待支付（status=0）才改得动，重复/并发执行只会成功一次
+            int affected = baseMapper.closeOrder(o.getId());
+            if (affected == 1) {
+                baseMapper.restoreStock(o.getTicketId(), o.getQuantity());
+                redisStockService.restore(o.getTicketId(), o.getQuantity());
+                closed++;
+            }
+        }
+        if (closed > 0) {
+            log.info("超时关单：本次关闭 {} 单（超时阈值 {} 分钟）", closed, timeoutMinutes);
+        }
+        return closed;
     }
 }

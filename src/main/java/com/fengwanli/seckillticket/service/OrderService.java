@@ -16,4 +16,10 @@ public interface OrderService extends IService<Order> {
 
     /** 取消订单：只允许待支付的单，取消后回补库存 */
     void cancel(Long id);
+
+    /**
+     * 关闭超时未支付订单：状态 0 且创建时间超过 app.order.timeout-minutes 的单
+     * 改成 3，并回补数据库与 Redis 库存。返回本次关掉的单数。
+     */
+    int closeExpiredOrders();
 }

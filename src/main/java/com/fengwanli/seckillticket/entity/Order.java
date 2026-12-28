@@ -26,7 +26,7 @@ public class Order {
 
     private BigDecimal amount;
 
-    /** 0 待支付 / 1 已支付 / 2 已取消 */
+    /** 0 待支付 / 1 已支付 / 2 已取消 / 3 超时关闭 */
     private Integer status;
 
     private LocalDateTime createdAt;
